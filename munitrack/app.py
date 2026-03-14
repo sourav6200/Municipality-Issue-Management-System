@@ -4,7 +4,7 @@ from utils.auth import login_page
 from views import citizen, admin, worker, db_viewer
 
 st.set_page_config(
-    page_title="MuniTrack",
+    page_title="waste management",
     page_icon="🏛️",
     layout="wide",
     initial_sidebar_state="expanded",
