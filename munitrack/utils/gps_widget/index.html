@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="https://unpkg.com/streamlit-component-lib@2.0.0/dist/index.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+body { background: transparent; padding: 6px 2px; }
+
+.card {
+  background: #0f2137;
+  border: 1.5px solid #1e3a5f;
+  border-radius: 12px;
+  padding: 16px 18px;
+  color: #e2e8f0;
+}
+.title {
+  font-size: 14px; font-weight: 700; color: #f1f5f9;
+  display: flex; align-items: center; gap: 8px; margin-bottom: 4px;
+}
+.sub { font-size: 12px; color: #64748b; margin-bottom: 14px; }
+
+.btn {
+  width: 100%; padding: 11px; border: none; border-radius: 9px;
+  font-size: 14px; font-weight: 600; cursor: pointer;
+  background: #2563eb; color: #fff; transition: background .15s;
+}
+.btn:hover:not(:disabled) { background: #1d4ed8; }
+.btn:disabled { background: #1e3a5f; color: #475569; cursor: not-allowed; }
+.btn-confirm {
+  width: 100%; padding: 10px; border: none; border-radius: 9px;
+  font-size: 13px; font-weight: 600; cursor: pointer;
+  background: #16a34a; color: #fff; margin-top: 10px; transition: background .15s;
+}
+.btn-confirm:hover { background: #15803d; }
+
+.box {
+  border-radius: 8px; padding: 12px 14px;
+  font-size: 13px; margin-top: 10px;
+  align-items: flex-start; gap: 10px;
+  display: none;
+}
+.box.show { display: flex; }
+.loading { background: #1e3a5f; border: 1px solid #2563eb; color: #93c5fd; }
+.success { background: #052e16; border: 1px solid #16a34a; color: #86efac; }
+.error   { background: #3b0000; border: 1px solid #dc2626; color: #fca5a5; }
+
+.pulse {
+  width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; margin-top: 3px;
+  background: #3b82f6; animation: pulse 1.2s infinite;
+}
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.2} }
+
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.coord-box { background: #0a1f35; border: 1px solid #1e3a5f; border-radius: 8px; padding: 8px 10px; }
+.coord-label { font-size: 10px; color: #64748b; text-transform: uppercase; letter-spacing: .5px; }
+.coord-value { font-size: 14px; font-family: monospace; color: #22c55e; font-weight: 600; margin-top: 2px; }
+.acc { font-size: 11px; color: #4ade80; margin-top: 8px; display: flex; align-items: center; gap: 6px; }
+.acc-dot { width: 6px; height: 6px; border-radius: 50%; background: #22c55e; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="title">📡 Auto GPS Location</div>
+  <div class="sub">Click to capture your real-time GPS. Allow location access when prompted.</div>
+
+  <button class="btn" id="captureBtn" onclick="startCapture()">
+    📍 <span id="btnText">Capture My Location</span>
+  </button>
+
+  <div class="box loading" id="boxLoading">
+    <div class="pulse"></div>
+    <div>
+      <div style="font-weight:600;">Acquiring GPS signal…</div>
+      <div style="font-size:11px;margin-top:2px;color:#60a5fa;">Please wait — may take a few seconds outdoors.</div>
+    </div>
+  </div>
+
+  <div class="box success" id="boxSuccess">
+    <div style="font-size:18px;flex-shrink:0;">✅</div>
+    <div style="flex:1;">
+      <div style="font-weight:700;font-size:13px;margin-bottom:4px;">Location Detected!</div>
+      <div class="grid">
+        <div class="coord-box">
+          <div class="coord-label">Latitude</div>
+          <div class="coord-value" id="dispLat">—</div>
+        </div>
+        <div class="coord-box">
+          <div class="coord-label">Longitude</div>
+          <div class="coord-value" id="dispLng">—</div>
+        </div>
+      </div>
+      <div class="acc"><div class="acc-dot"></div>Accuracy: <span id="dispAcc">—</span> m</div>
+      <button class="btn-confirm" id="confirmBtn" onclick="confirmLocation()">
+        ✓ Save This Location
+      </button>
+    </div>
+  </div>
+
+  <div class="box error" id="boxError">
+    <div style="font-size:18px;flex-shrink:0;">⚠️</div>
+    <div>
+      <div style="font-weight:700;">Could not get location</div>
+      <div style="font-size:12px;margin-top:2px;" id="errMsg">Please allow location access and try again.</div>
+      <button class="btn" onclick="startCapture()" style="margin-top:8px;padding:8px;font-size:12px;">Retry</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  var captured = {lat: null, lng: null, acc: null};
+
+  function show(id) {
+    ['boxLoading','boxSuccess','boxError'].forEach(function(s) {
+      document.getElementById(s).classList.remove('show');
+    });
+    if (id) document.getElementById(id).classList.add('show');
+  }
+
+  function startCapture() {
+    var btn = document.getElementById('captureBtn');
+    btn.disabled = true;
+    document.getElementById('btnText').innerText = 'Locating…';
+    show('boxLoading');
+
+    if (!navigator.geolocation) {
+      document.getElementById('errMsg').innerText = 'Geolocation is not supported by this browser.';
+      show('boxError');
+      btn.disabled = false;
+      document.getElementById('btnText').innerText = 'Capture My Location';
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      function(pos) {
+        captured.lat = pos.coords.latitude;
+        captured.lng = pos.coords.longitude;
+        captured.acc = pos.coords.accuracy;
+
+        document.getElementById('dispLat').innerText = captured.lat.toFixed(6);
+        document.getElementById('dispLng').innerText = captured.lng.toFixed(6);
+        document.getElementById('dispAcc').innerText = Math.round(captured.acc);
+
+        show('boxSuccess');
+        btn.disabled = false;
+        document.getElementById('btnText').innerText = 'Capture My Location';
+      },
+      function(err) {
+        var msgs = {
+          1: 'Location permission denied. Enable it in browser settings and retry.',
+          2: 'Location unavailable. Move outdoors or check GPS settings.',
+          3: 'Request timed out. Please try again.'
+        };
+        document.getElementById('errMsg').innerText = msgs[err.code] || err.message;
+        show('boxError');
+        btn.disabled = false;
+        document.getElementById('btnText').innerText = 'Capture My Location';
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+  }
+
+  function confirmLocation() {
+    if (captured.lat === null) return;
+    // Send value back to Streamlit via the component protocol
+    Streamlit.setComponentValue({
+      lat: captured.lat,
+      lng: captured.lng,
+      acc: captured.acc
+    });
+    // Visual feedback
+    document.getElementById('confirmBtn').innerText = '✓ Location Saved!';
+    document.getElementById('confirmBtn').style.background = '#15803d';
+    document.getElementById('confirmBtn').disabled = true;
+  }
+
+  // Tell Streamlit the component is ready and set frame height
+  Streamlit.setFrameHeight(300);
+  Streamlit.setComponentReady();
+</script>
+</body>
+</html>
